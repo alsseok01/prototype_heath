@@ -1,98 +1,206 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import 'react-native-reanimated';
+import React, { useState, useEffect } from 'react';
+import {
+  SafeAreaView,
+  View,
+  Text,
+  TextInput,
+  Button,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  Alert,
+  Platform,
+} from 'react-native';
+import notifee, { TimestampTrigger, TriggerType, RepeatFrequency } from '@notifee/react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+// 약 1개의 정보를 담는 타입(설계도)을 정의합니다.
+interface Medication {
+  id: string;
+  name: string;
+  time: Date;
+}
 
-export default function HomeScreen() {
+export default function TabOneScreen() {
+  // --- 상태 관리 ---
+  const [medications, setMedications] = useState<Medication[]>([]);
+  const [medName, setMedName] = useState('');
+  const [date, setDate] = useState(new Date());
+  const [showPicker, setShowPicker] = useState(false);
+
+  // --- 앱 시작 시 실행되는 로직 ---
+  useEffect(() => {
+    loadMedications();
+    requestNotificationPermission();
+  }, []);
+
+  const requestNotificationPermission = async () => {
+    await notifee.requestPermission();
+  };
+
+  const loadMedications = async () => {
+    try {
+      const storedMeds = await AsyncStorage.getItem('medications');
+      if (storedMeds !== null) {
+        const parsedMeds = JSON.parse(storedMeds).map((med: any) => ({
+          ...med,
+          time: new Date(med.time),
+        }));
+        setMedications(parsedMeds);
+      }
+    } catch (e) {
+      console.error('Failed to load medications.', e);
+    }
+  };
+
+  const scheduleNotification = async (med: Medication) => {
+    const channelId = await notifee.createChannel({
+      id: 'default',
+      name: 'Default Channel',
+    });
+
+    const trigger: TimestampTrigger = {
+      type: TriggerType.TIMESTAMP,
+      timestamp: med.time.getTime(),
+      repeatFrequency: RepeatFrequency.DAILY,
+    };
+
+    await notifee.createTriggerNotification(
+      {
+        id: med.id,
+        title: '복약 알림 💊',
+        body: `${med.name} 드실 시간입니다!`,
+        android: {
+          channelId,
+        },
+      },
+      trigger,
+    );
+
+    Alert.alert('알림 설정 완료', `${med.name} 알림이 매일 ${med.time.toLocaleTimeString('ko-KR')}에 설정되었습니다.`);
+  };
+
+  const addMedication = async () => {
+    if (!medName) {
+      Alert.alert('오류', '약 이름을 입력해주세요.');
+      return;
+    }
+
+    const newMed: Medication = {
+      id: Date.now().toString(),
+      name: medName,
+      time: date,
+    };
+
+    const updatedMeds = [...medications, newMed];
+    setMedications(updatedMeds);
+    await AsyncStorage.setItem('medications', JSON.stringify(updatedMeds));
+    await scheduleNotification(newMed);
+
+    setMedName('');
+  };
+
+  const deleteMedication = async (id: string) => {
+    await notifee.cancelNotification(id);
+
+    const updatedMeds = medications.filter((med) => med.id !== id);
+    setMedications(updatedMeds);
+    await AsyncStorage.setItem('medications', JSON.stringify(updatedMeds));
+
+    Alert.alert('삭제 완료', '알림이 삭제되었습니다.');
+  };
+
+  const onTimeChange = (event: any, selectedDate?: Date) => {
+    setShowPicker(false);
+    if (selectedDate) {
+      setDate(selectedDate);
+    }
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.title}>💊 복약 알림</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <View style={styles.inputContainer}>
+        <TextInput
+          style={styles.input}
+          placeholder="약 이름 (예: 비타민C)"
+          value={medName}
+          onChangeText={setMedName}
+        />
+        <TouchableOpacity onPress={() => setShowPicker(true)} style={styles.timeButton}>
+          <Text style={styles.timeButtonText}>시간 선택: {date.toLocaleTimeString('ko-KR')}</Text>
+        </TouchableOpacity>
+        {showPicker && (
+          <DateTimePicker
+            value={date}
+            mode="time"
+            is24Hour={true}
+            display="default"
+            onChange={onTimeChange}
+          />
+        )}
+        <Button title="알림 추가하기" onPress={addMedication} />
+      </View>
+
+      <Text style={styles.listTitle}>등록된 약 목록</Text>
+      <FlatList
+        data={medications}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.medItem}>
+            <View>
+              <Text style={styles.medName}>{item.name}</Text>
+              <Text style={styles.medTime}>{item.time.toLocaleTimeString('ko-KR')}</Text>
+            </View>
+            <TouchableOpacity onPress={() => deleteMedication(item.id)} style={styles.deleteButton}>
+              <Text style={styles.deleteText}>삭제</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        ListEmptyComponent={<Text style={styles.emptyText}>등록된 약이 없습니다.</Text>}
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: { flex: 1, padding: 20, backgroundColor: '#f5f5f5' },
+  title: { fontSize: 32, fontWeight: 'bold', marginBottom: 20, textAlign: 'center', color: '#333' },
+  inputContainer: { marginBottom: 20, backgroundColor: 'white', padding: 20, borderRadius: 10 },
+  input: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 12,
+    fontSize: 16,
+  },
+  timeButton: {
+    padding: 15,
+    backgroundColor: '#F0F0F0',
+    borderRadius: 8,
     alignItems: 'center',
-    gap: 8,
+    marginBottom: 12,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  timeButtonText: { fontSize: 16, fontWeight: '500' },
+  listTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 10, color: '#444' },
+  medItem: {
+    backgroundColor: 'white',
+    padding: 15,
+    borderRadius: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#eee',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  medName: { fontSize: 18, fontWeight: '500' },
+  medTime: { fontSize: 14, color: 'gray', marginTop: 4 },
+  deleteButton: { padding: 8 },
+  deleteText: { color: 'red', fontWeight: 'bold' },
+  emptyText: { textAlign: 'center', marginTop: 20, color: 'gray' },
 });

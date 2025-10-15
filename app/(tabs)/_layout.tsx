@@ -23,6 +23,17 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
         }}
       />
+       <Tabs.Screen
+        name="scanner"
+        options={{
+          title: '처방전 스캔',
+          tabBarIcon: ({ color, focused }) => <IconSymbol name="camera" size={28} color={color} />
+          ,
+        }}
+      />
+
+
+
       <Tabs.Screen
         name="explore"
         options={{
